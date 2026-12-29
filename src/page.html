@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company search</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f5;--card:#fff;--ink:#14272e;--soft:#526a72;--line:#cbd8d7;--accent:#0b6b63;--ok:#1d6b35;--warn:#8a5300;--bad:#a12d2d}
+@media(prefers-color-scheme:dark){:root{--bg:#101a1d;--card:#172528;--ink:#e6efee;--soft:#9db3b7;--line:#30454a;--accent:#63c9bd;--ok:#7fd196;--warn:#e8b35c;--bad:#f09a9a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:46rem;margin:auto;padding:2rem 1rem}
+h1{font:600 1.9rem/1.2 Georgia,serif;margin:0 0 1rem}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.55rem .7rem}
+#q{width:100%;border:2px solid var(--accent);font-size:1.15rem}
+.filters{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0 1.2rem}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-top:2px solid var(--ink)}
+li{padding:.9rem 1rem;border-bottom:1px solid var(--line)}
+h2{font:600 1.1rem Georgia,serif;margin:0}
+.head{display:flex;justify-content:space-between;gap:1rem;align-items:baseline}
+.status{font-weight:600;white-space:nowrap;color:var(--bad)}
+.Active{color:var(--ok)}.Amalgamated{color:var(--warn)}
+p{margin:.2rem 0}
+.soft{color:var(--soft);font-size:.9rem}
+.why{color:var(--accent);font-size:.9rem}
+dl{display:flex;flex-wrap:wrap;gap:.2rem 1.5rem;margin:.4rem 0 0;font-size:.9rem}
+dt{color:var(--soft);font-size:.8rem}dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.note{margin:0 0 .8rem}
+#more{margin-top:1rem}
+label{display:block;margin-bottom:.4rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Company search</h1>
+<label for="q">Name, old name or company number</label>
+<input id="q" type="search" autocomplete="off" spellcheck="false" autofocus>
+<div class="filters">
+<select id="state" aria-label="State"><option value="">All states</option></select>
+<select id="status" aria-label="Status"><option value="">All statuses</option></select>
+</div>
+<div id="note" class="note" aria-live="polite"></div>
+<ul id="list"></ul>
+<button id="more">Show more</button>
+</main>
+<script>/*MATCHER*/</script>
+<script>
+const DATA = /*DATA*/;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`);
+let limit = 25;
+for (const key of ['state', 'status'])
+  for (const v of [...new Set(DATA.map(c => c[key]))].sort()) $(key).add(new Option(v, v));
+const sameName = {};
+for (const c of DATA) sameName[c.name] = (sameName[c.name] || 0) + 1;
+
+function card({ c, m }) {
+  const date = new Date(c.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const others = sameName[c.name] - 1;
+  const fields = [['Company number', c.number], ['State', c.state], ['Incorporated', date],
+    ['Paid-up capital', '₹' + Number(c.capital).toLocaleString('en-IN')]];
+  return `<li><div class="head"><h2>${esc(c.name)}</h2><span class="status ${esc(c.status)}">${esc(c.status)}</span></div>
+  ${m.why ? `<p class="why">${esc(m.why)}</p>` : ''}
+  ${c.oldName ? `<p class="soft">Formerly ${esc(c.oldName)}</p>` : ''}
+  ${others ? `<p class="soft">${others} other ${others > 1 ? 'companies have' : 'company has'} this exact name. Check the number and state.</p>` : ''}
+  <dl>${fields.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></li>`;
+}
+
+function render() {
+  const query = $('q').value, filters = { state: $('state').value, status: $('status').value };
+  const { results, hidden } = Matcher.search(DATA, query, filters);
+  const total = results.length;
+  const clear = '<button id="clear">Clear filters</button>';
+  let note = `<p>${total} ${total === 1 ? 'company' : 'companies'}</p>`;
+  if (hidden && query.trim()) note += `<p class="soft">${hidden} more hidden by filters. ${clear}</p>`;
+  if (!total) note = hidden
+    ? `<p><strong>Your filters hide ${hidden === 1 ? 'the only match' : `all ${hidden} matches`}.</strong></p>${clear}`
+    : `<p><strong>No company matches this search.</strong></p><p>Try one distinctive word from the name, a former name, or the last six digits of the company number.</p>`;
+  if (/^([UL]\d{1,2}|\d{1,3})$/i.test(query.trim()))
+    note = '<p>Keep typing: enter at least 4 characters of the number.</p>';
+  $('note').innerHTML = note;
+  $('list').innerHTML = results.slice(0, limit).map(card).join('');
+  $('more').hidden = total <= limit;
+  if ($('clear')) $('clear').onclick = () => { $('state').value = $('status').value = ''; refresh(); };
+}
+const refresh = () => { limit = 25; render(); };
+$('q').oninput = $('state').onchange = $('status').onchange = refresh;
+$('more').onclick = () => { limit += 25; render(); };
+render();
+</script>
+</body>
+</html>
